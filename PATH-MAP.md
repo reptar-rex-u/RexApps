@@ -10,4 +10,5 @@
 | RexNotes key | `notes.key` beside the script. Not served to the page. |
 | RexHides release | `https://github.com/reptar-rex-u/RexHides/releases/latest` |
 | RexYTS release | `https://github.com/reptar-rex-u/RexYTS/releases/latest` |
+| RexApps update | `https://github.com/reptar-rex-u/RexApps/releases/latest` asset `RexApps-*.zip`. Version is in `Start-RexApps.ps1` (`$HubVersion`). |
 | Installer download | `%TEMP%\RexApps\` |
