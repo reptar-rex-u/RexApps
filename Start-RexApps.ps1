@@ -5,7 +5,7 @@ $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Web = Join-Path $Root "web"
 $KeyFile = Join-Path $Root "friends.key"
 $Port = 18770
-$HubVersion = "1.0.0"
+$HubVersion = "1.2.0"
 $FeedUrl = "https://rexdesk-updates.reptarrexu.workers.dev/win-friends/latest.yml"
 $FeedBase = "https://rexdesk-updates.reptarrexu.workers.dev/win-friends/"
 
@@ -164,6 +164,8 @@ function New-Job {
 $script:NotesJob = New-Job
 $script:HidesJob = New-Job
 $script:YtsJob = New-Job
+$script:MessagesJob = New-Job
+$script:RainJob = New-Job
 $script:More = @{
   surfshark = New-Job
   brave = New-Job
@@ -171,7 +173,7 @@ $script:More = @{
   dolphin = New-Job
 }
 $script:HubJob = New-Job
-$script:HubControl = [hashtable]::Synchronized(@{ exit = $false })
+$script:HubControl = [hashtable]::Synchronized(@{ exit = $false; skipRestart = $false })
 
 function Get-KeyFile([string]$Name) {
   $path = Join-Path $Root $Name
@@ -250,7 +252,8 @@ function Resolve-AppExe([string]$FolderName, [string]$ExeName) {
   }
   $candidates += @(
     "R:\RexApps\5. Windows Apps\$FolderName\dist\public\$ExeName",
-    "R:\RexApps\5. Windows Apps\$FolderName\dist\$FolderName\$ExeName"
+    "R:\RexApps\5. Windows Apps\$FolderName\dist\$FolderName\$ExeName",
+    "R:\RexApps\5. Windows Apps\$FolderName\dist\$ExeName"
   )
   foreach ($path in $candidates) {
     if ($path -and (Test-Path -LiteralPath $path)) { return $path }
@@ -355,6 +358,12 @@ function Update-GitHubFeed($Job, [string]$Repo, [string]$AssetPattern, [string]$
   }
 }
 
+function Update-RexAppsFeed([switch]$Fresh) {
+  Update-GitHubFeed $script:HubJob "reptar-rex-u/RexApps" "^RexApps-Setup-.+\.exe$" "RexApps has no setup release yet." -Fresh:$Fresh
+  if ($script:HubJob.file) { return }
+  Update-GitHubFeed $script:HubJob "reptar-rex-u/RexApps" "^RexApps-.+\.zip$" "RexApps has no remote release yet." -Fresh:$Fresh
+}
+
 function Update-FileFeed($Job, [string]$Url, [string]$FileName, [switch]$Fresh) {
   if (-not $Fresh -and $Job.feedAt -gt (Get-Date).AddSeconds(-45) -and ($Job.url -or $Job.feedError)) { return }
   try {
@@ -445,7 +454,7 @@ function Get-AppObject([string]$Id, [string]$Name, [string]$Icon, $Installed, $J
 }
 
 function Test-DownloadBusy {
-  foreach ($job in @($State, $script:NotesJob, $script:HidesJob, $script:YtsJob, $script:HubJob) + @($script:More.Values)) {
+  foreach ($job in @($State, $script:NotesJob, $script:HidesJob, $script:YtsJob, $script:MessagesJob, $script:RainJob, $script:HubJob) + @($script:More.Values)) {
     if ($job.phase -eq "downloading" -or $job.phase -eq "installing") { return $true }
   }
   return $false
@@ -555,6 +564,10 @@ function Start-RemoteApply([string]$Id, $Job, $Installed, [string]$Mode, [string
         $link.Save()
         Start-Process -FilePath $exe | Out-Null
         $Job.message = "$($Spec.process) $($Spec.version) is installed."
+      } elseif ($Spec.mode -eq "hubsetup") {
+        Start-Process -FilePath $dest -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1 /DIR=`"$($Spec.installDir)`"" | Out-Null
+        $Job.message = "RexApps $($Spec.version) setup is running. Restarting."
+        if ($Control) { $Control.skipRestart = $true; $Control.exit = $true }
       } elseif ($Spec.mode -eq "hub") {
         $extract = Join-Path $destDir ("extract-" + $Spec.name)
         if (Test-Path $extract) { Remove-Item $extract -Recurse -Force }
@@ -626,15 +639,22 @@ function Get-CatalogJson([switch]$Fresh) {
   Update-YmlFeed $script:NotesJob "https://rexnotes-updates.reptarrexu.workers.dev/win/latest.yml" $notesKey "x-rexnotes-key" "^RexNotes-Setup-[\d.]+\.exe$" "This RexApps folder is missing notes.key, so RexNotes cannot be checked." -Fresh:$Fresh
   Update-GitHubFeed $script:HidesJob "reptar-rex-u/RexHides" "^RexHides-.+-win-x64\.zip$" "RexHides has no remote release yet." -Fresh:$Fresh
   Update-GitHubFeed $script:YtsJob "reptar-rex-u/RexYTS" "^RexYTS-.+\.zip$" "RexYTS has no remote release yet." -Fresh:$Fresh
+  Update-GitHubFeed $script:MessagesJob "reptar-rex-u/RexMessages" "^RexMessages-Setup-[\d.]+\.exe$" "RexMessages has no remote release yet." -Fresh:$Fresh
+  Update-GitHubFeed $script:RainJob "reptar-rex-u/RexRain" "^RexRain-[\d.]+\.zip$" "RexRain has no remote release yet." -Fresh:$Fresh
   Update-FileFeed $script:More.surfshark "https://downloads.surfshark.com/windows/latest/SurfsharkSetup.exe" "SurfsharkSetup.exe" -Fresh:$Fresh
   Update-GitHubFeed $script:More.brave "brave/brave-browser" "^BraveBrowserStandaloneSilentSetup\.exe$" "Brave has no Windows installer on the latest release." -Fresh:$Fresh
   Update-GitHubFeed $script:More.recomp "elripalda/RecompLauncher" "^RecompLauncher_.+_x64-setup\.exe$" "Recomp Launcher has no Windows installer yet." -Preview -Fresh:$Fresh
   Update-DolphinFeed $script:More.dolphin -Fresh:$Fresh
-  Update-GitHubFeed $script:HubJob "reptar-rex-u/RexApps" "^RexApps-.+\.zip$" "" -Fresh:$Fresh
+  Update-RexAppsFeed -Fresh:$Fresh
   $desk = Get-AppObject "rexdesk" "RexDesk" "rexdesk.png" $installed $State
   $notes = Get-AppObject "rexnotes" "RexNotes" "rexnotes.png" (Get-InstalledNamed "RexNotes") $script:NotesJob
   $hides = Get-AppObject "rexhides" "RexHides" "" (Get-InstalledFolder "RexHides" "RexHides.exe") $script:HidesJob
   $yts = Get-AppObject "rexyts" "RexYTS" "rexyts.png" (Get-InstalledFolder "RexYTS" "RexYTS.exe") $script:YtsJob
+  $messages = Get-InstalledNamed "RexMessages"
+  if (-not $messages) { $messages = Get-InstalledFolder "RexMessages" "RexMessages.exe" }
+  $rain = Get-InstalledFolder "RexRain" "RexRain.exe"
+  $messagesApp = Get-AppObject "rexmessages" "RexMessages" "rexmessages.png" $messages $script:MessagesJob
+  $rainApp = Get-AppObject "rexrain" "RexRain" "rexrain.png" $rain $script:RainJob
   $surf = Get-AppObject "surfshark" "Surfshark" "" (Get-InstalledNamed "Surfshark") $script:More.surfshark "recommends" -Self
   $brave = Get-AppObject "brave" "Brave" "" (Get-InstalledNamed "Brave" -Exact) $script:More.brave "recommends" -Self
   $recomp = Get-AppObject "recomp" "Recomp Launcher" "" (Get-InstalledNamed "RecompLauncher") $script:More.recomp "gaming"
@@ -643,7 +663,7 @@ function Get-CatalogJson([switch]$Fresh) {
   $hubAction = if (-not $hubAvailable) { "unknown" } elseif ((Compare-Version $hubAvailable $HubVersion) -gt 0) { "update" } else { "current" }
   $hubJob = '{"phase":"' + (Json-Escape ([string]$script:HubJob.phase)) + '","percent":' + [int]$script:HubJob.percent + ',"message":"' + (Json-Escape ([string]$script:HubJob.message)) + '"}'
   $hub = '{"version":"' + $HubVersion + '","availableVersion":"' + (Json-Escape $hubAvailable) + '","sizeLabel":"' + (Json-Escape (Format-ByteCount ([int64]$script:HubJob.size))) + '","action":"' + $hubAction + '","feedError":"' + (Json-Escape ([string]$script:HubJob.feedError)) + '","job":' + $hubJob + '}'
-  return '{"apps":[' + $desk + ',' + $notes + ',' + $hides + ',' + $yts + ',' + $surf + ',' + $brave + ',' + $recomp + ',' + $dolphin + '],"hub":' + $hub + '}'
+  return '{"apps":[' + $desk + ',' + $notes + ',' + $hides + ',' + $yts + ',' + $messagesApp + ',' + $rainApp + ',' + $surf + ',' + $brave + ',' + $recomp + ',' + $dolphin + '],"hub":' + $hub + '}'
 }
 
 function Test-InstallerHash([string]$Path, [string]$Expected) {
@@ -825,6 +845,8 @@ function Invoke-Client($Client) {
     "/rexdesk.png" = "rexdesk.png"
     "/rexnotes.png" = "rexnotes.png"
     "/rexyts.png" = "rexyts.png"
+    "/rexmessages.png" = "rexmessages.png"
+    "/rexrain.png" = "rexrain.png"
   }
   $types = @{
     ".html" = "text/html; charset=utf-8"
@@ -860,12 +882,13 @@ function Invoke-Client($Client) {
   }
   if ($method -eq "POST" -and $uri -eq "/api/hub/apply") {
     if ($headers["x-rexapps"] -ne "1") { Send-Http $stream 400 "application/json; charset=utf-8" '{"error":"Missing app header."}'; return }
-    Update-GitHubFeed $script:HubJob "reptar-rex-u/RexApps" "^RexApps-.+\.zip$" "" -Fresh
-    $result = Start-RemoteApply "rexapps" $script:HubJob ([pscustomobject]@{ Version = $HubVersion }) "hub" "" "" "" $Root ""
+    Update-RexAppsFeed -Fresh
+    $hubMode = if ([string]$script:HubJob.file -like "*.exe") { "hubsetup" } else { "hub" }
+    $result = Start-RemoteApply "rexapps" $script:HubJob ([pscustomobject]@{ Version = $HubVersion }) $hubMode "" "" "" $Root ""
     Send-Http $stream $result.Status "application/json; charset=utf-8" $result.Body
     return
   }
-  if ($method -eq "POST" -and $uri -match "^/api/apps/(rexdesk|rexnotes|rexhides|rexyts|surfshark|brave|recomp|dolphin)/apply$") {
+  if ($method -eq "POST" -and $uri -match "^/api/apps/(rexdesk|rexnotes|rexhides|rexyts|rexmessages|rexrain|surfshark|brave|recomp|dolphin)/apply$") {
     if ($headers["x-rexapps"] -ne "1") { Send-Http $stream 400 "application/json; charset=utf-8" '{"error":"Missing app header."}'; return }
     $appId = $Matches[1]
     if ($appId -eq "rexdesk") { $result = Start-RexDeskApply }
@@ -880,6 +903,17 @@ function Invoke-Client($Client) {
       Update-GitHubFeed $script:YtsJob "reptar-rex-u/RexYTS" "^RexYTS-.+\.zip$" "RexYTS has no remote release yet." -Fresh
       $ytsNow = Get-InstalledFolder "RexYTS" "RexYTS.exe"
       $result = Start-RemoteApply "rexyts" $script:YtsJob $ytsNow "zip" "RexYTS" "" "" (Get-UpdateDir $ytsNow (Join-Path $env:LOCALAPPDATA "Programs\RexYTS")) "RexYTS.exe"
+    } elseif ($appId -eq "rexmessages") {
+      Update-GitHubFeed $script:MessagesJob "reptar-rex-u/RexMessages" "^RexMessages-Setup-[\d.]+\.exe$" "RexMessages has no remote release yet." -Fresh
+      $messagesNow = Get-InstalledNamed "RexMessages"
+      if (-not $messagesNow) { $messagesNow = Get-InstalledFolder "RexMessages" "RexMessages.exe" }
+      $result = Start-RemoteApply "rexmessages" $script:MessagesJob $messagesNow "nsis" "RexMessages" "" "" "" "" "/S" -CheckName "RexMessages"
+    } elseif ($appId -eq "rexrain") {
+      Update-GitHubFeed $script:RainJob "reptar-rex-u/RexRain" "^RexRain-[\d.]+\.zip$" "RexRain has no remote release yet." -Fresh
+      $rainNow = Get-InstalledFolder "RexRain" "RexRain.exe"
+      $rainExe = if ($rainNow) { $rainNow.Exe } else { "" }
+      if ($rainExe -and (Test-Path -LiteralPath $rainExe)) { Start-Process -FilePath $rainExe -ArgumentList "--stop" -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue }
+      $result = Start-RemoteApply "rexrain" $script:RainJob $rainNow "zip" "RexRain" "" "" (Get-UpdateDir $rainNow (Join-Path $env:LOCALAPPDATA "Programs\RexRain")) "RexRain.exe"
     } elseif ($appId -eq "surfshark") {
       Update-FileFeed $script:More.surfshark "https://downloads.surfshark.com/windows/latest/SurfsharkSetup.exe" "SurfsharkSetup.exe" -Fresh
       $result = Start-RemoteApply "surfshark" $script:More.surfshark (Get-InstalledNamed "Surfshark") "setup" "" "" "" "" "" "/exenoui /quiet /norestart" -Elevate -SelfOnly -CheckName "Surfshark"
@@ -927,6 +961,8 @@ while ($true) {
 if ($script:HubControl.exit) {
   $listener.Stop()
   if ($mutex) { $mutex.ReleaseMutex() | Out-Null; $mutex.Dispose() }
-  Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-Command","`$env:REXAPPS_QUIET='1'; & '$Root\Start-RexApps.ps1'" -WindowStyle Hidden
+  if (-not $script:HubControl.skipRestart) {
+    Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-Command","`$env:REXAPPS_QUIET='1'; & '$Root\Start-RexApps.ps1'" -WindowStyle Hidden
+  }
   exit 0
 }

@@ -1,0 +1,14 @@
+---
+description: When to delegate RexApps work to project subagents
+alwaysApply: true
+---
+
+# RexApps subagent delegation
+
+| Agent | Delegate when | Do not delegate when |
+|---|---|---|
+| `rexapps-hub` | Changing the catalog server, page, or app install/update actions | Packaging Setup.exe |
+| `rexapps-setup` | Changing the installer, key prompts, shortcuts, or setup build | Editing README prose |
+| `rexapps-docs` | Updating README or PATH-MAP | Fabric MCP writes, runtime behavior |
+
+Parent agent must call `user-fabric` MCP for brief updates. Never write `FABRIC_BRIEF.md` as the source of truth.

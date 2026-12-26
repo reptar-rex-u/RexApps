@@ -180,7 +180,7 @@ document.querySelector(".shell").addEventListener("click", async (event) => {
     pendingApp = null;
     pendingHub = true;
     confirmTitle.textContent = "Update RexApps?";
-    confirmCopy.textContent = `Download RexApps ${hub.availableVersion}${hub.sizeLabel ? ` (${hub.sizeLabel})` : ""} and replace this copy. Your keys and the saved Dolphin location stay. RexApps will restart.`;
+    confirmCopy.textContent = `Download the RexApps ${hub.availableVersion} setup${hub.sizeLabel ? ` (${hub.sizeLabel})` : ""} and install it. Your keys and the saved Dolphin location stay. RexApps will restart.`;
     confirmGo.textContent = "Update";
     confirmDialog.returnValue = "";
     confirmDialog.showModal();

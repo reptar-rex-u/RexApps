@@ -3,4 +3,4 @@ description: RexApps runs on a blank Windows PC and installs RexDesk Friends
 alwaysApply: true
 ---
 
-RexApps is started with `Start-RexApps.cmd` and listens on `127.0.0.1:18770`. It must run with Windows PowerShell on a PC that has no Rex apps installed. RexDesk means the Friends edition and the `win-friends` feed. Read the feed key only from `friends.key` beside the script. Do not put that key in the page, the catalog JSON, or logs. Do not require `R:\RexApps` or an existing RexDesk install.
+RexApps is started with `Start-RexApps.cmd` or the Start Menu shortcut from Setup.exe, and listens on `127.0.0.1:18770`. It must run with Windows PowerShell on a PC that has no Rex apps installed. RexDesk means the Friends edition and the `win-friends` feed. Read the feed key only from `friends.key` beside the script. Do not put that key in the page, the catalog JSON, logs, the public setup, or the zip. Do not require `R:\RexApps` or an existing RexDesk install. Build Setup.exe with `Build-RexAppsSetup.ps1`. Setup must always match the app theme.
