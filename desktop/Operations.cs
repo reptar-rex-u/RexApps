@@ -58,28 +58,32 @@ internal sealed partial class Shell
         Render();
     }
 
-    async void CheckPreview()
+    async void CheckHub()
     {
         if (busy || loading) {WaitNotice();return;}
         busy=true;
-        sub.Text="Checking preview releases…";
+        sub.Text="Checking for RexApps updates…";
+        var standalone=!string.Equals(Environment.ProcessPath,Path.Combine(Locations.Legacy,"RexApps.exe"),StringComparison.OrdinalIgnoreCase);
+        var product=standalone ? Feeds.Standalone : Feeds.Hub;
         Release? result=null;
+        bool saveOnly=standalone;
         try
         {
             using var ct=new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            result=await Feeds.Check(Feeds.Preview,"",ct.Token);
-            if (Entry.Compare(result.Version,App.Version,"preview")<=0)
+            result=await Feeds.Check(product,"",ct.Token);
+            if (Entry.Compare(result.Version,App.Version,product.Id)<=0)
             {
                 result=null;
-                Prompt.Notice(this,"Up to date","This preview is current.");
+                Prompt.Notice(this,"Up to date","You have the latest stable version of RexApps.");
             }
+            else if (!standalone) saveOnly=!await Task.Run(Installer.SignedHub);
         }
-        catch(Exception ex){Prompt.Notice(this,"Preview updates",Feeds.Explain(ex));}
+        catch(Exception ex){Prompt.Notice(this,"RexApps updates",Feeds.Explain(ex));return;}
         finally {busy=false;Render();}
-        if (result!=null) Confirm(new Entry(Feeds.Preview){Remote=result,Local=new(Environment.ProcessPath!,App.Version)});
+        if (result!=null) Confirm(new Entry(product){Remote=result,Local=new(Environment.ProcessPath!,App.Version)},saveOnly);
     }
 
-    async void Confirm(Entry e)
+    async void Confirm(Entry e,bool saveOnly=false)
     {
         if (busy || e.Remote==null || e.Action==null) return;
         var p=e.App;
@@ -94,7 +98,10 @@ internal sealed partial class Shell
         if (target.Size>0) copy+=$"\n\nDownload   {target.Size/1048576d:0.0} MB";
         if (p.Archive) copy+="\n\nProgram folder\n"+folder;
         if (p.Id=="dolphin") copy+="\n\nDolphin supplies this archive over HTTPS without a feed checksum.";
-        if (p.Id=="preview") copy+="\n\nRexApps Preview will close and reopen after setup.";
+        if (saveOnly) copy+=p==Feeds.Standalone
+            ? "\n\nSave the new RexApps.exe in a different folder. Close this copy before opening the new one."
+            : "\n\nSave the installer, then close RexApps and double-click the installer to update.";
+        else if (p==Feeds.Hub) copy+="\n\nRexApps will close and reopen after setup.";
         else copy+="\n\nThis affects the real app on your PC. Save your work and close it before continuing.";
         var dep=Requirement.For(p);
         bool include=dep!=null && e.RequirementReady!=true;
@@ -111,7 +118,23 @@ internal sealed partial class Shell
             question.Action("Install both",question.Accept,true);
             if (question.ShowDialog()!=true) return;
         }
-        else if (!Prompt.Ask(this,title,copy,e.Action,e.Switch)) return;
+        else if (!Prompt.Ask(this,title,copy,saveOnly?"Save download":e.Action,e.Switch)) return;
+        string? destination=null;
+        if (saveOnly)
+        {
+            var dialog=new SaveFileDialog {
+                Title="Save RexApps "+target.Version, Filter="Windows application|*.exe",
+                FileName=p==Feeds.Standalone?"RexApps.exe":"RexApps-Setup-"+target.Version+".exe",
+                OverwritePrompt=false
+            };
+            if (dialog.ShowDialog(this)!=true) return;
+            destination=dialog.FileName;
+            if (File.Exists(destination) || !destination.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))
+            {
+                Prompt.Notice(this,"Choose a new file","Save the EXE under a new name or in a different folder.");
+                return;
+            }
+        }
         if (e.Remote!=target || e.Local!=here || e.Checking || busy) return;
         busy=true;
         Render();
@@ -136,7 +159,7 @@ internal sealed partial class Shell
         try
         {
             Directory.CreateDirectory(stage);
-            if (p.Id!="preview") Installer.CheckClosed(p,here);
+            if (p!=Feeds.Hub && !saveOnly) Installer.CheckClosed(p,here);
             if (include)
             {
                 await Prepare(e,dep!,stage,state,cancel,ct.Token);
@@ -147,11 +170,23 @@ internal sealed partial class Shell
             string key=keys.Get(p);
             if (p.Key!="" && key=="") throw new UserError("Add a key before downloading.");
             await Task.Run(()=>Feeds.Download(p,target,key,package,progress,ct.Token));
+            if (destination!=null)
+            {
+                ct.Token.ThrowIfCancellationRequested();
+                cancel.IsEnabled=false;
+                state.Text="Saving RexApps";
+                await Task.Run(()=>File.Move(package,destination));
+                Record("Saved RexApps "+target.Version);
+                Prompt.Notice(this,"Download verified",p==Feeds.Standalone?
+                    "Close RexApps and open the new EXE.\n\n"+destination:
+                    "Close RexApps and run the saved installer.\n\n"+destination);
+                return;
+            }
             state.Text=p.Archive?"Unpacking "+p.Name:"Checking "+p.Name;
             var source=p.Archive ? await Task.Run(()=>Installer.Extract(package,Path.Combine(stage,"files"),p,ct.Token)) : "";
             if (p.Id=="rexyts") Installer.ValidateYts(Path.Combine(stage,"files"),source,target.Version);
             await Task.Run(()=>Installer.VerifyPublisher(p,package));
-            if (p.Id!="preview")
+            if (p!=Feeds.Hub)
             {
                 var fresh=await Task.Run(()=>Detection.Find(p,prefs.Dolphin));
                 if (fresh!=here) throw new UserError("Your installation changed during the download. Refresh and try again.");
@@ -172,7 +207,7 @@ internal sealed partial class Shell
             else
             {
                 result=await Installer.RunSetup(p,package,target);
-                restart=p.Id=="preview";
+                restart=p==Feeds.Hub;
             }
             Record(result);
         }

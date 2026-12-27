@@ -136,8 +136,7 @@ internal static class Views
             Add("Maximize or restore","\uE922",()=>window.WindowState=window.WindowState==WindowState.Normal?WindowState.Maximized:WindowState.Normal);
         }
         Add("Close","\uE8BB",window.Close);
-        var title=Row(Art("rex",29).Pad(right:9),Label("RexApps",15,"Text",true),
-            Frame(Label("PREVIEW",10,"Action",true),"Selected",4,5,"Clear").Pad(10));
+        var title=Row(Art("rex",29).Pad(right:9),Label("RexApps",15,"Text",true));
         var bar=Split(title.Pad(16,6,0,6),buttons.Pad(right:5));
         bar.Height=43;
         return Frame(bar,"Rail",0,0,"Clear");

@@ -61,7 +61,7 @@ internal sealed partial class Shell
         var p=e.App;
         var popup=new Prompt(this,p.Name+" key",
             "Choose "+p.Key+".key or paste the value below. Save to check it with "+
-            (p.Id=="rexmessages"?"GitHub. This preview uses a GitHub token with access to the Personal release.":"the private update service."),"\uE8D7");
+            (p.Id=="rexmessages"?"GitHub. Use a token with read access to the Personal release.":"the private update service."),"\uE8D7");
         var input=new PasswordBox { MaxLength=4096 };
         Edited(input,"Private key");
         var file=Btn("Choose file",()=>{
@@ -91,7 +91,7 @@ internal sealed partial class Shell
     void Remove(Entry e)
     {
         if (busy || e.Checking) {WaitNotice();return;}
-        if (!Prompt.Ask(this,"Remove the saved key?","RexApps Preview will lose access to private "+e.App.Name+" downloads. The app and your original file will stay in place.","Remove",true)) return;
+        if (!Prompt.Ask(this,"Remove the saved key?","RexApps will lose access to private "+e.App.Name+" downloads. The app and your original file will stay in place.","Remove",true)) return;
         try
         {
             keys.Remove(e.App);
@@ -115,20 +115,19 @@ internal sealed partial class Shell
     }
     void SettingsView()
     {
-        sub.Text="RexApps Preview   ·   "+App.Version;
+        sub.Text="RexApps   ·   "+App.Version;
         Line("Check on startup","Look for new versions when you open the library.",
             Btn(prefs.CheckOnLaunch?"On":"Off",()=>{prefs.CheckOnLaunch=!prefs.CheckOnLaunch;Save();Render();},"Selected","Action"));
         Line("Dolphin location",prefs.Dolphin==""?"Detect automatically":prefs.Dolphin,Btn("Locate",PickDolphin));
         if (LegacyFiles().Any()) Line("RexApps 1.x","Copy missing keys and the Dolphin path.",Btn("Import",Import));
-        Line("Preview updates","Check for newer 2.0 preview installers. Automatic installation requires matching signatures.",
-            Btn("Check",CheckPreview));
-        Line("Download cache","Remove leftover preview downloads. Apps and keys stay in place.",
+        Line("RexApps updates","Check for a newer stable Windows release.",Btn("Check",CheckHub));
+        Line("Download cache","Remove leftover downloads. Apps and keys stay in place.",
             Btn("Clear cache",()=>{
                 if (busy) {WaitNotice();return;}
                 Installer.Clean(Locations.Cache);
                 Prompt.Notice(this,"Download cache",Directory.Exists(Locations.Cache)?"Some files are still in use. Try again later.":"Cache cleared.");
             }));
-        Line("About this preview","Separate settings, keys and shortcuts. Installing or updating a catalog app changes that app on this PC.",
+        Line("About RexApps","Installing or updating a catalog app changes that app on this PC. View recent checks and installations in Activity.",
             Btn("Activity",()=>Go("Activity")));
     }
     void ActivityView()
@@ -138,7 +137,7 @@ internal sealed partial class Shell
         Line("Support summary","Version, recent actions and check errors. No key values or download addresses.",Btn("Copy",()=>{
             try
             {
-                Clipboard.SetText("RexApps Preview "+App.Version+Environment.NewLine+string.Join(Environment.NewLine,messages));
+                Clipboard.SetText("RexApps "+App.Version+Environment.NewLine+string.Join(Environment.NewLine,messages));
                 sub.Text="Support summary copied";
             }
             catch {sub.Text="Clipboard busy. Try again.";}

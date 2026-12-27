@@ -26,7 +26,7 @@ internal sealed partial class Shell : Window
     {
         prefs=preferences;
         page=library.Contains(prefs.Filter)?prefs.Filter:"All apps";
-        Title="RexApps Preview";
+        Title="RexApps";
         WindowStartupLocation=WindowStartupLocation.CenterScreen;
         Chrome(this,true);
         MinWidth=745;

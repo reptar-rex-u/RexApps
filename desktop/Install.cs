@@ -234,7 +234,7 @@ internal static class Installer
 
     public static void VerifyPublisher(Product p,string file)
     {
-        if (p.Id is not ("surfshark" or "preview" or "vc64" or "webview")) return;
+        if (p.Id is not ("surfshark" or "rexapps" or "vc64" or "webview")) return;
         var subject=Signer(file);
         if (p.Id is "vc64" or "webview")
         {
@@ -242,17 +242,23 @@ internal static class Installer
                 throw new UserError("The runtime installer is not signed by Microsoft.");
             return;
         }
-        if (p.Id=="preview" ? subject!=Signer(Environment.ProcessPath!) :
+        if (p==Feeds.Hub ? subject!=Signer(Environment.ProcessPath!) :
             !Regex.IsMatch(subject,@"(?:^|, )CN=""?Surfshark\b",RegexOptions.IgnoreCase))
             throw new UserError("Unexpected installer publisher. The update was stopped.");
     }
+    public static bool SignedHub()
+    {
+        try { _=Signer(Environment.ProcessPath!); return true; }
+        catch (Exception ex) when (ex is CryptographicException or UserError) { return false; }
+    }
+
     public static async Task<string> RunSetup(Product p,string file,Release release)
     {
         var start=new ProcessStartInfo(file) {UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(file)!};
         if (p.Id=="surfshark") start.Verb="runas";
-        if (p.Id=="preview") start.Arguments="/UPDATE=1 /SILENT /NORESTART";
+        if (p==Feeds.Hub) start.Arguments="/UPDATE=1 /SILENT /NORESTART";
         using var process=Process.Start(start) ?? throw new UserError("Setup could not start.");
-        if (p.Id=="preview") return "Restarting RexApps Preview";
+        if (p==Feeds.Hub) return "Restarting RexApps";
         await process.WaitForExitAsync();
         if (process.ExitCode is 3010 or 1641) return "Restart Windows to finish installation.";
         if (process.ExitCode!=0) throw new UserError($"Setup stopped with code {process.ExitCode}. Check the installer and retry.");

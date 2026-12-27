@@ -9,8 +9,9 @@ internal static class Feeds
 {
     static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         { Timeout = Timeout.InfiniteTimeSpan };
-    public static readonly Product Preview = new("preview", "RexApps Preview", "", "", "RexApps.exe",
-        "reptar-rex-u/RexApps", @"^RexApps-Preview-Setup-2\.\d+\.\d+-preview\.\d+\.exe$");
+    public static readonly Product Hub = new("rexapps", "RexApps", "", "", "RexApps.exe",
+        "reptar-rex-u/RexApps", @"^RexApps-Setup-\d+\.\d+\.\d+\.exe$");
+    public static readonly Product Standalone = Hub with { Pattern=@"^RexApps\.exe$" };
 
     static string Host(Product p) => p.Id switch {
         "rexdesk" => "rexdesk-updates.reptarrexu.workers.dev",
@@ -39,7 +40,7 @@ internal static class Feeds
         {
             if (!Allowed(p,url)) throw new UserError("The download address was unexpected. Check the publisher’s release.");
             using var req = new HttpRequestMessage(HttpMethod.Get,url);
-            req.Headers.UserAgent.ParseAdd("RexApps-Preview/2.0");
+            req.Headers.UserAgent.ParseAdd("RexApps/"+App.Version);
             if (url.Host=="api.github.com")
                 req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(binary ? "application/octet-stream" : "application/vnd.github+json"));
             if (key.Length>0 && hop==0 && url.Host==Host(p))
@@ -102,14 +103,17 @@ internal static class Feeds
         foreach (var rel in releases)
         {
             if (rel.GetProperty("draft").GetBoolean()) continue;
+            if (p.Id==Hub.Id && rel.TryGetProperty("prerelease",out var pre) && pre.GetBoolean()) continue;
             var version=(rel.GetProperty("tag_name").GetString() ?? "").TrimStart('v');
+            if (p.Id==Hub.Id && !Regex.IsMatch(version,@"^\d+\.\d+\.\d+$")) continue;
             if (!Regex.IsMatch(version,@"^\d[\w.+-]{0,63}$")) continue;
             foreach (var asset in rel.GetProperty("assets").EnumerateArray())
             {
                 var name=asset.GetProperty("name").GetString()!;
                 if (!Regex.IsMatch(name,p.Pattern,RegexOptions.IgnoreCase) ||
                     name.Contains("source",StringComparison.OrdinalIgnoreCase)) continue;
-                if (p.Id=="preview" && name!="RexApps-Preview-Setup-"+version+".exe") continue;
+                if (p==Hub && name!="RexApps-Setup-"+version+".exe") continue;
+                if (p==Standalone && name!="RexApps.exe") continue;
                 if (p.Id=="rexyts" && name!="RexYTS-"+version+"-win-x64.zip") continue;
                 var hash=asset.TryGetProperty("digest",out var digest) ? digest.GetString() ?? "" : "";
                 var url = new Uri(asset.GetProperty("url").GetString()!);
@@ -120,7 +124,7 @@ internal static class Feeds
                 return new(version,url,asset.GetProperty("size").GetInt64(),hash);
             }
         }
-        throw new UserError(p.Id=="preview" ? "No newer preview installer published." : "No compatible Windows release found.");
+        throw new UserError("No compatible Windows release found.");
     }
 
     public static async Task<Release> Check(Product p,string key,CancellationToken ct)
@@ -148,7 +152,7 @@ internal static class Feeds
                 throw new UserError("Unexpected Dolphin package.");
             return new(version,url);
         }
-        string selector = p.Id is "recomp" or "preview" ? "?per_page=12" : "/latest";
+        string selector = p.Id=="recomp" ? "?per_page=12" : "/latest";
         using var json=JsonDocument.Parse(await Metadata(p,"/repos/"+p.Repo+"/releases"+selector,key,ct));
         return GitHub(p,json.RootElement);
     }

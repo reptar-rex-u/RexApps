@@ -1,13 +1,6 @@
 ---
-description: RexApps Setup must always match the app theme
+description: RexApps setup and uninstall theme
 alwaysApply: true
 ---
 
-# Installer theme
-
-Setup.exe must always match the RexApps page theme.
-
-- Dark navy background `#10131b`, light text `#f2f5fb`, blue accent `#5b9dff`, Segoe UI.
-- Use `WizardStyle=modern dark` and the RexDesk icon from `web\rexdesk.png`.
-- Do not ship the plain light Windows wizard.
-- Rebuild with `Build-RexAppsSetup.ps1` after theme or installer changes.
+Keep desktop/Setup.iss consistent with the app. Use the dark modern wizard, Segoe UI, navy surfaces, blue accents and the ReX artwork in desktop/Art. Rebuild with desktop/Build.ps1 after changes.

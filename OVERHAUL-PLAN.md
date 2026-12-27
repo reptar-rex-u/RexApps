@@ -1,6 +1,6 @@
 # RexApps 2.0: executable rewrite and improvement plan
 
-The [native Windows preview](preview/README.md) is available for testing alongside 1.x. This plan records the original 1.x findings and the work toward a stable 2.0 release.
+This historical plan records the original 1.x findings and proposed work. See the [RexApps 2.0 guide](README.md) for current release instructions and the [desktop guide](desktop/README.md) for implementation details and remaining limitations.
 
 ## 1. Outcome
 

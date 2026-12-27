@@ -1,9 +1,8 @@
-friends.key
-notes.key
-messages.key
+*.key
 Dolphin.exe.path
 RexApps Keys/
 dist/
+/preview/out/
 installer/wizard-large.png
 installer/wizard-small.png
 installer/rexapps.ico

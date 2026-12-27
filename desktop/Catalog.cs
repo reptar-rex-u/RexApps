@@ -83,8 +83,17 @@ internal class Entry(Product product)
 internal static class Locations
 {
     public static readonly string Programs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
-    public static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RexAppsPreview");
-    public static readonly string Legacy = Path.Combine(Programs, "RexApps");
+    public static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RexApps");
+    public static readonly string Legacy = LegacyFolder();
+    static string LegacyFolder()
+    {
+        // Only consider a registered 1.x installation, never a standalone download folder.
+        const string uninstall = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{A7C4E2B1-9D58-4F30-8A16-2E9B7C4D5F01}_is1";
+        using var key=Registry.CurrentUser.OpenSubKey(uninstall);
+        var path=key?.GetValue("InstallLocation") as string;
+        return path!=null && Path.IsPathFullyQualified(path) && !path.StartsWith(@"\\")
+            ? path : Path.Combine(Programs,"RexApps");
+    }
     public static readonly string Cache = Path.Combine(Data, "Downloads");
     public static void Save(string path, byte[] bytes)
     {
@@ -101,7 +110,7 @@ internal sealed class Vault(string directory)
         ? Path.Combine(directory, p.Key + ".bin") : throw new ArgumentException();
     public bool Has(Product p) => File.Exists(FileFor(p));
     public void Remove(Product p) => File.Delete(FileFor(p));
-    static byte[] Context(Product p) => Encoding.UTF8.GetBytes("RexAppsPreview/" + p.Key);
+    static byte[] Context(Product p) => Encoding.UTF8.GetBytes("RexApps/" + p.Key);
     public static string Parse(string text)
     {
         text = text.Trim();

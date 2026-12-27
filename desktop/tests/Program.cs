@@ -44,6 +44,17 @@ internal class Checks
         var asset=new { name="RexYTS-0.3.0-win-x64.zip",url="https://api.github.com/repos/reptar-rex-u/RexYTS/releases/assets/1",size=300,digest="sha256:"+new string('f',64) };
         var wrong=new[] {asset with {name="RexYTS-0.3.0-arm64.zip"},asset with {name="RexYTS-0.2.0-win-x64.zip"},asset with {name="RexYTS-source.zip"}};
         JsonElement ReleaseWith(params object[] assets)=>JsonSerializer.SerializeToElement(new {draft=false,tag_name="v0.3.0",assets});
+        var setup=asset with { name="RexApps-Setup-2.0.0.exe",url="https://api.github.com/repos/reptar-rex-u/RexApps/releases/assets/2" };
+        var exe=setup with { name="RexApps.exe",url="https://api.github.com/repos/reptar-rex-u/RexApps/releases/assets/3" };
+        JsonElement HubRelease(bool prerelease,params object[] assets)=>
+            JsonSerializer.SerializeToElement(new {draft=false,prerelease,tag_name="v2.0.0",assets});
+        Reject(()=>Feeds.GitHub(Feeds.Hub,HubRelease(true,setup)));
+        Reject(()=>Feeds.GitHub(Feeds.Standalone,HubRelease(true,exe)));
+        Reject(()=>Feeds.GitHub(Feeds.Hub,HubRelease(false,exe,setup with {name="RexApps-Setup-1.2.0.exe"})));
+        Reject(()=>Feeds.GitHub(Feeds.Hub,HubRelease(false,setup with {digest=""})));
+        Require(Feeds.GitHub(Feeds.Hub,HubRelease(false,exe,setup)).Url.AbsoluteUri==setup.url,"stable setup");
+        Require(Feeds.GitHub(Feeds.Standalone,HubRelease(false,setup,exe)).Url.AbsoluteUri==exe.url,"standalone release");
+        Console.WriteLine("PASS stable release selection for installed and standalone RexApps");
         Reject(()=>Feeds.GitHub(app,ReleaseWith(wrong)));
         var next=Feeds.GitHub(app,ReleaseWith(wrong.Append(asset).ToArray()));
         Require(new Entry(app){Remote=next,Local=new("RexYTS.exe","")}.Action=="Update","legacy update");

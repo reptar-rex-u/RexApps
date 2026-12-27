@@ -1,19 +1,17 @@
-# RexApps path map
+# RexApps 2.0 paths
 
-| What | Where |
-|---|---|
-| Setup | `dist\RexApps-Setup-<version>.exe` from `Build-RexAppsSetup.ps1` |
-| Install folder | `%LOCALAPPDATA%\Programs\RexApps` |
-| Start | Desktop **RexApps**, Start Menu **RexApps**, or `Start-RexApps.cmd` |
-| Page | http://127.0.0.1:18770 |
-| RexDesk Friends feed | `https://rexdesk-updates.reptarrexu.workers.dev/win-friends/latest.yml` |
-| RexDesk key | `friends.key` beside the script. Not served to the page. |
-| RexNotes feed | `https://rexnotes-updates.reptarrexu.workers.dev/win/latest.yml` |
-| RexNotes key | `notes.key` beside the script. Not served to the page. |
-| RexHides release | `https://github.com/reptar-rex-u/RexHides/releases/latest` |
-| RexYTS release | `https://github.com/reptar-rex-u/RexYTS/releases/latest` |
-| RexMessages release | `https://github.com/reptar-rex-u/RexMessages/releases/latest` asset `RexMessages-Setup-*.exe`. Install path `%LOCALAPPDATA%\Programs\RexMessages`. A personal RexMessages copy is left in place. |
-| RexRain release | `https://github.com/reptar-rex-u/RexRain/releases/latest` asset `RexRain-*.zip`. Install path `%LOCALAPPDATA%\Programs\RexRain`. |
-| Surfshark version | `https://downloads.surfshark.com/windows/stable64/meta/windows-changelog.txt`. Installer remains `https://downloads.surfshark.com/windows/latest/SurfsharkSetup.exe`. |
-| RexApps update | `https://github.com/reptar-rex-u/RexApps/releases/latest` asset `RexApps-Setup-*.exe`. A 1.0.0 copy still looks for `RexApps-*.zip`. Version is in `Start-RexApps.ps1` (`$HubVersion`). |
-| Installer download | `%TEMP%\RexApps\` |
+| Item | Location |
+| --- | --- |
+| Release files | `dist\RexApps.exe` and `dist\RexApps-Setup-2.0.0.exe` |
+| Installed program | `%LOCALAPPDATA%\Programs\RexApps\RexApps.exe` or the existing registered location |
+| Shortcuts | Desktop and Start menu **RexApps** both target the installed EXE directly |
+| Standalone program | Wherever the user saves `RexApps.exe` |
+| Preferences and recent activity | `%LOCALAPPDATA%\RexApps\settings.json` |
+| Protected keys | `%LOCALAPPDATA%\RexApps\Keys\` |
+| Temporary downloads | `%LOCALAPPDATA%\RexApps\Downloads\` |
+| Optional import | `friends.key`, `notes.key`, `messages.key` and `Dolphin.exe.path` in the previous installation folder |
+| Release checks | [Latest stable release](https://github.com/reptar-rex-u/RexApps/releases/latest) |
+| App catalog and publishers | [Catalog.cs](desktop/Catalog.cs), [Feeds.cs](desktop/Feeds.cs) and [Requirements.cs](desktop/Requirements.cs) |
+| Installer and version | [Setup.iss](desktop/Setup.iss) and [RexApps.csproj](desktop/RexApps.csproj) |
+
+The Windows app opens directly. It has no listening port. Standalone and installed copies share settings and protected keys for the same Windows user. The bundled runtime may extract native files to the Windows user’s temporary folder.

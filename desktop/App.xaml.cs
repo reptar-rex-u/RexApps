@@ -19,8 +19,8 @@ public partial class App : Application
     {
         base.OnStartup(args);
         if (resourcesOnly) return;
-        single=new Mutex(true,@"Local\RexAppsPreview",out var started);
-        focus=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\RexAppsPreview.Activate");
+        single=new Mutex(true,@"Local\RexApps.Desktop",out var started);
+        focus=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\RexApps.Desktop.Activate");
         if (!started) { focus.Set(); Shutdown(); return; }
         Directory.CreateDirectory(Locations.Data);
         if (SystemParameters.HighContrast)
