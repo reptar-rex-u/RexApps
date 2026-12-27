@@ -157,7 +157,9 @@ dialog[open] {
 }
 dialog[open] h1 { font-size: 24px; margin-bottom: 8px; }
 dialog[open] p { margin-bottom: 18px; }
+dialog:modal { overscroll-behavior: contain; }
 dialog:modal::backdrop { background: rgba(6, 8, 13, .72); }
+dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
 .confirm-actions button[value="go"] { background: rgba(91, 157, 255, .18); border-color: rgba(91, 157, 255, .48); color: #c7d9ff; }
 

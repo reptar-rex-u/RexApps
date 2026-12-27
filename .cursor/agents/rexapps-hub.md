@@ -7,7 +7,8 @@ RexApps is a Windows PowerShell 5.1 app. Start with `Start-RexApps.cmd`. It list
 
 Hard rules:
 - RexDesk means the Friends edition and the `win-friends` feed.
-- Read `friends.key` and `notes.key` only from files beside the script. Never put those keys in the page, catalog JSON, or logs.
+- Read `friends.key`, `notes.key`, and `messages.key` only from files beside the script. Never put those keys in the page, catalog JSON, or logs.
+- The page calls Friends and other non-public copies Private. RexMessages uses the private `RexMessages-Personal` feed.
 - Do not require Node, `R:\RexApps`, or an existing RexDesk install.
 - Keep the hub self-update path working: a newer GitHub `RexApps-Setup-*.exe` should show Update, then run that setup.
 

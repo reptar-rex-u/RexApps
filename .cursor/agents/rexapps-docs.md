@@ -7,4 +7,4 @@ Update `README.md` after how-to-run or installer changes. Update `PATH-MAP.md` o
 
 Do not write `FABRIC_BRIEF.md`. The parent agent updates the Fabric notepad.
 
-Never put `friends.key` or `notes.key` values in docs.
+Never put `friends.key`, `notes.key`, or `messages.key` values in docs.

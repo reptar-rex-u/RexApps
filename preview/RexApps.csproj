@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>RexApps</AssemblyName>
+    <RootNamespace>RexApps</RootNamespace>
+    <Version>2.0.0-preview.3</Version>
+    <Product>RexApps Preview</Product>
+    <ApplicationIcon>Art\rexapps.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>embedded</DebugType>
+    <PublishTrimmed>false</PublishTrimmed>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <DefaultItemExcludes>$(DefaultItemExcludes);out\**;build-temp\**;tests\**;branding\**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RexApps.Tests" />
+    <Resource Include="Art\rex.png" />
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+    <Resource Include="..\web\rexdesk.png;..\web\rexnotes.png;..\web\rexmessages.png;..\web\rexyts.png;..\web\rexrain.png" Link="Art\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

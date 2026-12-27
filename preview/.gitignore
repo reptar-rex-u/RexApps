@@ -1,0 +1,8 @@
+bin/
+obj/
+out/
+*.user
+*.key
+*.log
+.nuget/
+build-temp/

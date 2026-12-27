@@ -14,9 +14,10 @@ const hubButton = document.querySelector("#hub-update");
 const labels = {
   install: "Install",
   update: "Update",
-  switch: "Switch to Friends",
+  switch: "Switch to Private",
   current: "Up to date",
   self: "Updates itself",
+  notify: "Update available",
   unknown: "Unavailable"
 };
 
@@ -46,8 +47,8 @@ function pill(text, kind) {
 
 function editionLabel(app) {
   if (!app.installed) return "Not installed";
-  if (app.installedEdition === "friends") return "Friends";
-  if (app.installedEdition === "standard") return "Standard";
+  if (app.installedEdition === "private" || app.installedEdition === "friends" || app.installedEdition === "personal") return "Private";
+  if (app.installedEdition === "public" || app.installedEdition === "standard") return "Public";
   return "Installed";
 }
 
@@ -84,9 +85,12 @@ function card(app) {
   const installedText = app.installed
     ? `${editionLabel(app)} ${app.installedVersion}`.trim()
     : "Not installed";
-  const installedKind = !app.installed ? "off" : app.installedEdition === "standard" ? "wait" : "on";
+  const installedKind = !app.installed ? "off" : (app.installedEdition === "public" || app.installedEdition === "standard") ? "wait" : "on";
   versions.append(pill(installedText, installedKind));
-  if (app.updatesItself && app.installed) versions.append(pill("Updates itself", "on"));
+  if (app.updatesItself && app.installed) {
+    if (app.action === "notify" && app.availableVersion) versions.append(pill(`Available ${app.availableVersion}`, "wait"));
+    versions.append(pill("Updates itself", "on"));
+  }
   else if (app.availableVersion) versions.append(pill(`Available ${app.availableVersion}${app.sizeLabel ? ` · ${app.sizeLabel}` : ""}`, "on"));
   else if (app.updatesItself && !app.feedError) versions.append(pill(app.sizeLabel ? `Installer · ${app.sizeLabel}` : "Ready to install", "on"));
   else versions.append(pill(app.feedError || "Feed unavailable", "off"));
@@ -105,7 +109,7 @@ function card(app) {
   const button = el("button", "", buttonLabel(app));
   button.type = "button";
   button.dataset.apply = app.id;
-  button.disabled = busy || app.action === "current" || app.action === "unknown" || app.action === "self";
+  button.disabled = busy || app.action === "current" || app.action === "unknown" || app.action === "self" || app.action === "notify";
   actions.append(button);
   article.append(actions);
   return article;
@@ -170,7 +174,7 @@ function confirmText(app) {
     return `Download ${app.name} ${app.availableVersion}${size} from its update server and install it for this Windows user.`;
   }
   if (app.action === "switch") {
-    return `Replace ${app.name} ${app.installedEdition} ${app.installedVersion} with Friends ${app.availableVersion}${size}. It will close first.`;
+    return `Replace ${app.name} ${editionLabel(app)} ${app.installedVersion} with Private ${app.availableVersion}${size}. It will close first.`;
   }
   return `Download ${app.name} ${app.availableVersion}${size} and replace ${app.installedVersion}. It will close first.`;
 }
@@ -200,7 +204,7 @@ document.querySelector(".shell").addEventListener("click", async (event) => {
   pendingApp = apps.find((item) => item.id === button.dataset.apply);
   const app = pendingApp;
   if (!app) return;
-  confirmTitle.textContent = app.action === "install" ? `Install ${app.name}?` : app.action === "switch" ? `Switch ${app.name} to Friends?` : `Update ${app.name}?`;
+  confirmTitle.textContent = app.action === "install" ? `Install ${app.name}?` : app.action === "switch" ? `Switch ${app.name} to Private?` : `Update ${app.name}?`;
   confirmCopy.textContent = confirmText(app);
   confirmGo.textContent = labels[app.action] || "Update";
   confirmDialog.returnValue = "";
@@ -230,7 +234,8 @@ confirmDialog.addEventListener("close", async () => {
   }
   const app = pendingApp;
   pendingApp = null;
-  if (choice !== "go" || !app) return;
+  if (!app) return;
+  if (choice !== "go") return;
   statusLine.textContent = "Downloading…";
   const res = await fetch(`/api/apps/${app.id}/apply`, {
     method: "POST",

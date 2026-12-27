@@ -42,9 +42,11 @@ Source: "..\Start-RexApps.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\PATH-MAP.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\web\*"; DestDir: "{app}\web"; Flags: ignoreversion recursesubdirs
+Source: "rexapps.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\RexApps"; Filename: "{app}\Start-RexApps.cmd"; WorkingDir: "{app}"
+Name: "{userdesktop}\RexApps"; Filename: "{app}\Start-RexApps.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\rexapps.ico"
 
 [Run]
 Filename: "{app}\Start-RexApps.cmd"; Description: "Start RexApps"; Flags: nowait postinstall skipifsilent
@@ -53,13 +55,51 @@ Filename: "{app}\Start-RexApps.cmd"; Flags: nowait; Check: ShouldLaunchAfterUpda
 [UninstallDelete]
 Type: files; Name: "{app}\friends.key"
 Type: files; Name: "{app}\notes.key"
+Type: files; Name: "{app}\messages.key"
 Type: files; Name: "{app}\Dolphin.exe.path"
+; Explicit legacy leftovers: never recursively delete the install directory.
+Type: files; Name: "{app}\rexapps.ico"
+Type: files; Name: "{userdesktop}\RexApps.lnk"
+Type: files; Name: "{userprograms}\RexApps.lnk"
+Type: dirifempty; Name: "{app}\web"
+Type: dirifempty; Name: "{app}"
+; Downloads/extraction staging only, not the installed apps or their data.
+; {tmp} is Inno's own working folder, not the application's TEMP directory.
+Type: filesandordirs; Name: "{code:GetDownloadCache}"; Check: CanRemoveDownloadCache
 
 [Code]
 var
   KeysPage: TWizardPage;
   FriendsEdit: TNewEdit;
   NotesEdit: TNewEdit;
+  MessagesEdit: TNewEdit;
+
+function GetDownloadCache(Param: String): String;
+var
+  TempRoot: String;
+begin
+  TempRoot := GetEnv('TEMP');
+  if TempRoot = '' then
+    TempRoot := ExpandConstant('{localappdata}\Temp');
+  Result := AddBackslash(ExpandFileName(TempRoot)) + 'RexApps';
+end;
+
+function CanRemoveDownloadCache: Boolean;
+var
+  CachePath, AppPath: String;
+begin
+  CachePath := AddBackslash(GetDownloadCache(''));
+  AppPath := AddBackslash(ExpandFileName(ExpandConstant('{app}')));
+  { Never remove a cache tree that contains the installed application. }
+  Result := CompareText(Copy(AppPath, 1, Length(CachePath)), CachePath) <> 0;
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := not CheckForMutexes('Local\RexApps');
+  if not Result then
+    MsgBox('Close the RexApps window before uninstalling. If an install or update is running, let it finish first.', mbError, MB_OK);
+end;
 
 function IsUpdate: Boolean;
 begin
@@ -110,6 +150,11 @@ begin
   BrowseInto(NotesEdit);
 end;
 
+procedure MessagesBrowseClick(Sender: TObject);
+begin
+  BrowseInto(MessagesEdit);
+end;
+
 procedure AddKeyRow(Page: TWizardPage; Top: Integer; const Caption: String; var Edit: TNewEdit; BrowseClick: TNotifyEvent);
 var
   LabelText: TNewStaticText;
@@ -151,8 +196,11 @@ begin
   WizardForm.Font.Name := 'Segoe UI';
   WizardForm.Font.Color := $FBF5F2;
   KeysPage := CreateCustomPage(wpSelectDir, 'RexApps keys', 'Pick each key file, or paste the key. These stay on this PC and are not uploaded.');
+  if KeysPage.SurfaceHeight < ScaleY(168) then
+    WizardForm.ClientHeight := WizardForm.ClientHeight + (ScaleY(168) - KeysPage.SurfaceHeight);
   AddKeyRow(KeysPage, 0, 'Friends key for RexDesk (friends.key)', FriendsEdit, @FriendsBrowseClick);
   AddKeyRow(KeysPage, ScaleY(56), 'RexNotes key (notes.key)', NotesEdit, @NotesBrowseClick);
+  AddKeyRow(KeysPage, ScaleY(112), 'RexMessages GitHub token (messages.key)', MessagesEdit, @MessagesBrowseClick);
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -167,9 +215,9 @@ begin
     Exit;
   if CurPageID = KeysPage.ID then
   begin
-    if (Trim(FriendsEdit.Text) = '') or (Trim(NotesEdit.Text) = '') then
+    if (Trim(FriendsEdit.Text) = '') or (Trim(NotesEdit.Text) = '') or (Trim(MessagesEdit.Text) = '') then
     begin
-      if MsgBox('RexDesk Friends and RexNotes need these keys. Install anyway?', mbConfirmation, MB_YESNO) = IDNO then
+      if MsgBox('RexDesk Friends, RexNotes, and RexMessages need these keys. Install anyway?', mbConfirmation, MB_YESNO) = IDNO then
         Result := False;
     end;
   end;
@@ -199,6 +247,7 @@ begin
     begin
       WriteKeyFile('friends.key', FriendsEdit.Text);
       WriteKeyFile('notes.key', NotesEdit.Text);
+      WriteKeyFile('messages.key', MessagesEdit.Text);
     end;
   end;
 end;
