@@ -49,16 +49,21 @@ internal record Requirement(Product Package,Uri Download,string Purpose,bool Opt
         _=>throw new InvalidOperationException()
     };
 
-    public async Task Run(string path)
+    public async Task Run(string path,InstallLog log)
     {
         var start=new ProcessStartInfo(path) {UseShellExecute=true, WorkingDirectory=Path.GetDirectoryName(path)!};
         if (this==Web) start.Arguments="/install";
         if (this==VC) start.Arguments="/install /norestart";
         if (this==VPN) start.Verb="runas";
+        log.Step("Launch "+Package.Name);
+        var clock=Stopwatch.StartNew();
         using var proc=Process.Start(start) ?? throw new UserError("The prerequisite installer could not start.");
+        log.Step("Waiting for "+Package.Name);
         await proc.WaitForExitAsync();
+        log.ExitCode(proc.ExitCode,clock.Elapsed);
         if (proc.ExitCode is 3010 or 1641)
             throw new UserError("Restart Windows to finish setting up "+Package.Name+", then retry.");
+        log.Step("Confirm "+Package.Name);
         if (!await Task.Run(Installed))
             throw new UserError(Package.Name+" is still missing. Setup was canceled or failed. Retry from Requirements.");
     }
@@ -102,14 +107,16 @@ internal sealed partial class Shell
         var label=Label("",14,"Text",true);
         var cancel=Btn("Cancel",ct.Cancel);
         job.Children.Add(Frame(Split(label,cancel),"Rail",16,0));
+        var log=reports.Begin(dep.Package,null,null,true);
         try
         {
             Directory.CreateDirectory(stage);
-            await Prepare(e,dep,stage,label,cancel,ct.Token);
+            await Prepare(e,dep,stage,label,cancel,ct.Token,log);
+            log.Finish("Installed");
             Prompt.Notice(this,"Ready",dep.Package.Name+" is installed.");
         }
-        catch (OperationCanceledException) {Record("Stopped "+dep.Package.Name+" download");}
-        catch (Exception ex) {Prompt.Notice(this,"Couldn’t finish setup",Feeds.Explain(ex));}
+        catch (OperationCanceledException) {log.Finish("Stopped or timed out");Record("Stopped "+dep.Package.Name+" download");}
+        catch (Exception ex) {ShowFailure(log,ex);}
         finally
         {
             Installer.Clean(stage);
@@ -119,10 +126,12 @@ internal sealed partial class Shell
         }
     }
 
-    async Task Prepare(Entry entry,Requirement dep,string stage,TextBlock state,Button cancel,CancellationToken ct)
+    async Task Prepare(Entry entry,Requirement dep,string stage,TextBlock state,Button cancel,CancellationToken ct,InstallLog log)
     {
         var p=dep.Package;
-        if (await Task.Run(dep.Installed)) {entry.RequirementReady=true;return;}
+        log.Step("Check "+p.Name);
+        if (await Task.Run(dep.Installed)) {log.Note("Already installed");entry.RequirementReady=true;return;}
+        log.Step("Download "+p.Name);
         state.Text="Downloading "+p.Name;
         string folder=Path.Combine(stage,"dependency");
         Directory.CreateDirectory(folder);
@@ -131,14 +140,16 @@ internal sealed partial class Shell
         var progress=new Progress<double>(value=>{
             if (downloading && value>=0) state.Text="Downloading "+p.Name+"   "+value.ToString("P0");
         });
-        await Task.Run(()=>Feeds.Download(p,new Release("",dep.Download),"",target,progress,ct));
+        await Task.Run(()=>Feeds.Download(p,new Release("",dep.Download),"",target,progress,ct,log));
         downloading=false;
         state.Text="Checking "+p.Name;
+        log.Step("Verify "+p.Name+" signature");
         await Task.Run(()=>Installer.VerifyPublisher(p,target));
         ct.ThrowIfCancellationRequested();
         cancel.IsEnabled=false;
         state.Text="Complete "+p.Name+" setup to continue";
-        await dep.Run(target);
+        await dep.Run(target,log);
+        log.Note(p.Name+" detected");
         entry.RequirementReady=true;
         Record(p.Name+" installed");
         if (dep==Requirement.VPN)

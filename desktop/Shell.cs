@@ -22,8 +22,9 @@ internal sealed partial class Shell : Window
     string page;
     int columns;
     readonly string[] library=["All apps","Installed","Updates","Needs key","RexApps","Recommended","Gaming"];
-    public Shell(Preferences preferences, bool initialize=true)
+    public Shell(Preferences preferences, bool initialize=true, InstallHistory? history=null)
     {
+        reports=history??new InstallHistory(Locations.Data);
         prefs=preferences;
         page=library.Contains(prefs.Filter)?prefs.Filter:"All apps";
         Title="RexApps";

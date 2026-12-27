@@ -34,7 +34,7 @@ internal static class Feeds
         return p.Repo != "" && host is "github.com" or "release-assets.githubusercontent.com" or "objects.githubusercontent.com" or "github-releases.githubusercontent.com";
     }
 
-    static async Task<HttpResponseMessage> Request(Product p, Uri url, string key, bool binary, CancellationToken ct)
+    static async Task<HttpResponseMessage> Request(Product p, Uri url, string key, bool binary, CancellationToken ct,InstallLog? log=null)
     {
         for (var hop=0; hop<7; hop++)
         {
@@ -49,6 +49,7 @@ internal static class Feeds
                 else if (p.Id is "rexdesk" or "rexnotes") req.Headers.Add("x-"+p.Id+"-key",key);
             }
             var res = await Client.SendAsync(req,HttpCompletionOption.ResponseHeadersRead,ct);
+            log?.Note($"HTTP {(int)res.StatusCode}  |  Request {hop+1}");
             if (res.IsSuccessStatusCode) return res;
             using (res)
             {
@@ -164,9 +165,9 @@ internal static class Feeds
         if (!expected.SequenceEqual(bytes)) throw new UserError("Checksum mismatch. The download was discarded.");
     }
 
-    public static async Task Download(Product p,Release release,string key,string file,IProgress<double> progress,CancellationToken ct)
+    public static async Task Download(Product p,Release release,string key,string file,IProgress<double> progress,CancellationToken ct,InstallLog? log=null)
     {
-        using var res=await Request(p,release.Url,key,true,ct);
+        using var res=await Request(p,release.Url,key,true,ct,log);
         long expected=release.Size>0 ? release.Size : res.Content.Headers.ContentLength ?? 0;
         if (expected>0 && new DriveInfo(Path.GetPathRoot(file)!).AvailableFreeSpace < expected+10*1024*1024)
             throw new UserError("There isn’t enough space for this download.");
@@ -189,8 +190,11 @@ internal static class Feeds
                 last=Environment.TickCount64;
             }
         }
+        log?.Step("Verify download");
+        log?.Note($"Received {total} bytes  |  Expected {expected}");
         if (total==0 || expected>0 && total!=expected) throw new UserError("Incomplete download. Please retry.");
         Validate(release,hash.GetHashAndReset());
+        log?.Note(release.Hash==""?"No feed checksum":release.Hash.StartsWith("sha512:")?"SHA-512 matched":"SHA-256 matched");
     }
 
     public static string Explain(Exception error) => error switch {

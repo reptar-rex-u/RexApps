@@ -91,6 +91,63 @@ internal class Checks
         Console.WriteLine("PASS key protection, versions, feed policy, archive preservation and rollback");
     }
 
+    static async Task Diagnostics(string root)
+    {
+        var dir=Path.Combine(root,"reports");
+        var history=new InstallHistory(dir);
+        var notes=Product.All.Single(x=>x.Id=="rexnotes");
+        var target=new Release("0.1.17",new Uri("https://private.invalid/secret?token=DO-NOT-LOG"));
+        var old=new Installed(@"C:\Users\DO-NOT-LOG\RexNotes.exe","0.1.16");
+        var log=history.Begin(notes,old,target);
+        log.Step("Launch installer");
+        var interrupted=new InstallHistory(dir).Recent.Single();
+        Require(interrupted.Stage=="Launch installer" && interrupted.Outcome=="No final result","interrupted attempt");
+        // Run only the test harness as a fake installer with a known nonzero exit.
+        Require(Path.GetFileName(Environment.ProcessPath)=="RexApps.Tests.exe","run tests using the built apphost");
+        Environment.SetEnvironmentVariable("REXAPPS_TEST_CHILD_EXIT","2");
+        try
+        {
+            await Installer.RunSetup(notes,Environment.ProcessPath!,target,log);
+            throw new Exception("expected nonzero exit");
+        }
+        catch(UserError ex) {log.Failed(ex);}
+        finally { Environment.SetEnvironmentVariable("REXAPPS_TEST_CHILD_EXIT",null); }
+        var restored=new InstallHistory(dir).Recent.Single();
+        var saved=Path.Combine(dir,"report.txt");
+        restored.WriteText(saved);
+        var text=File.ReadAllText(saved);
+        Require(text==restored.Export() && text.Contains("RexNotes files"),"saved text report");
+        Reject(()=>restored.WriteText(Path.Combine(dir,"report.key")));
+        Require(text.Contains("Setup exit 2 (0x00000002)") && restored.Outcome=="Failed" &&
+            text.Contains("Installer returned an error") && text.Contains("After exit"),"installer failure capture");
+        Require(!text.Contains("DO-NOT-LOG") && !text.Contains("https://") && !text.Contains(@":\"),"report privacy");
+        var win=history.Begin(notes,old with {Version="DO-NOT-LOG"},target);
+        win.Failed(new System.ComponentModel.Win32Exception(5,"DO-NOT-LOG"));
+        Require(win.Report.Export().Contains("Windows error 5"),"Win32 error");
+        var bad=history.Begin(notes,null,target);
+        bad.Failed(new UserError("DO-NOT-LOG"));
+        Require(!File.ReadAllText(Path.Combine(dir,"install-reports.json")).Contains("DO-NOT-LOG"),"persisted privacy");
+        var confirm=history.Begin(notes,null,target);
+        var attempts=0;
+        await Installer.CheckResult(notes,target,0,confirm,()=>++attempts==1?null:old with {Version=target.Version});
+        Require(attempts==2 && confirm.Report.Export().Contains("Check 2"),"delayed detection");
+        try
+        {
+            await Installer.CheckResult(notes,target,0,confirm,()=>null);
+            throw new Exception("missing detection failure");
+        }
+        catch(UserError ex) { confirm.Failed(ex); }
+        Require(confirm.Report.Stage=="Confirm installed version" && confirm.Report.Export().Contains("Check 3"),"unconfirmed install");
+        for (var i=0;i<12;i++) history.Begin(notes,null,target).Finish("Installed");
+        Require(new InstallHistory(dir).Recent.Count==10,"retention");
+        var blocked=Path.Combine(root,"blocked");
+        File.WriteAllText(blocked,"test");
+        var memory=new InstallHistory(blocked);
+        memory.Begin(notes,null,target).Failed(new IOException("DO-NOT-LOG"));
+        Require(!memory.Saved && memory.Recent.Single().Outcome=="Failed","logging must not block setup");
+        Console.WriteLine("PASS installer exit, detection retry and failure, retention, reload, redaction and unavailable storage");
+    }
+
     static void Capture(Window win,string path)
     {
         win.UpdateLayout();
@@ -112,11 +169,15 @@ internal class Checks
             foreach(var obj in Descendants<T>(child)) yield return obj;
         }
     }
-    static void Screens(string dest)
+    static void Screens(string dest,string root)
     {
         var app=new App(resourcesOnly:true);
         app.InitializeComponent();
-        var shell=new Shell(new Preferences(),false) {ShowInTaskbar=false,ShowActivated=false,Left=-12000,Top=-12000,WindowStartupLocation=WindowStartupLocation.Manual};
+        var history=new InstallHistory(Path.Combine(root,"screens"));
+        var fixture=history.Begin(Product.All[1],null,new Release("0.1.17",new Uri("https://example.org")));
+        fixture.Step("Installer returned an error");
+        fixture.Failed(new UserError("Setup stopped with code 2."));
+        var shell=new Shell(new Preferences(),false,history) {ShowInTaskbar=false,ShowActivated=false,Left=-12000,Top=-12000,WindowStartupLocation=WindowStartupLocation.Manual};
         shell.Show();
         var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
         var entries=(Entry[])typeof(Shell).GetField("entries",flags)!.GetValue(shell)!;
@@ -151,6 +212,8 @@ internal class Checks
         Require(!Descendants<Button>(shell).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Install ")),"skip installed prerequisites");
         Tab("Settings");
         Tab("Activity");
+        Require(Descendants<Button>(shell).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Export RexNotes report"),"report export action");
+        Capture(shell,Path.Combine(dest,"Activity.png"));
         Tab("Updates");
         Tab("All apps");
         shell.Width=850;
@@ -239,14 +302,16 @@ internal class Checks
     [STAThread]
     static void Main(string[] args)
     {
+        if (Environment.GetEnvironmentVariable("REXAPPS_TEST_CHILD_EXIT")=="2") {Environment.ExitCode=2;return;}
         var root=Directory.CreateTempSubdirectory("RexApps-Checks-").FullName;
         try
         {
             Core(root);
+            Diagnostics(root).GetAwaiter().GetResult();
             if (Array.IndexOf(args,"--yts") is int y && y>=0) Packages(root,args[y+1],args[y+2]);
             if (args.Contains("--dependencies")) Dependencies(root).GetAwaiter().GetResult();
             if(args.Contains("--public")) Live(root).GetAwaiter().GetResult();
-            Screens(Directory.CreateDirectory(Path.Combine(Environment.CurrentDirectory,"out","review")).FullName);
+            Screens(Directory.CreateDirectory(Path.Combine(Environment.CurrentDirectory,"out","review")).FullName,root);
         }
         finally {Directory.Delete(root,true);}
     }

@@ -1,5 +1,5 @@
 #ifndef Version
-  #define Version "2.0.0"
+  #define Version "2.0.1"
 #endif
 #ifdef TestInstall
   #define AppTitle "RexApps QA"
@@ -59,7 +59,7 @@ WelcomeLabel1=Install {#AppTitle}
 WelcomeLabel2=Open RexApps directly from your desktop or Start menu.%n%nSetup updates RexApps 1.x in place and keeps your other applications. Use Keys to import your existing files or add private access later.
 FinishedHeadingLabel={#AppTitle} is ready
 FinishedLabel=Open the new desktop shortcut to browse your apps. Use Keys to add private downloads.
-ConfirmUninstall=Remove %1 and clear its download cache?%n%nYour other applications, documents and original key files will stay on this PC.
+ConfirmUninstall=Remove %1 and clear its download cache and local installation reports?%n%nYour other applications, documents and original key files will stay on this PC.
 UninstalledAll=%1 has been removed. Your other apps are still installed.
 UninstallStatusLabel=Removing %1 and clearing downloads…
 SetupAppRunningError=Close %1 to continue. Allow any active installation to finish first.
@@ -218,6 +218,8 @@ begin
     DeleteFile(Data + '\Keys\notes.bin');
     DeleteFile(Data + '\Keys\messages.bin');
   end;
+  DeleteFile(Data + '\install-reports.json');
+  DeleteFile(Data + '\install-reports.json.new');
   DeleteFile(Data + '\settings.json.new');
   DeleteFile(Data + '\Keys\friends.bin.new');
   DeleteFile(Data + '\Keys\notes.bin.new');

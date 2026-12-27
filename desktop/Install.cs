@@ -252,20 +252,42 @@ internal static class Installer
         catch (Exception ex) when (ex is CryptographicException or UserError) { return false; }
     }
 
-    public static async Task<string> RunSetup(Product p,string file,Release release)
+    public static async Task<string> RunSetup(Product p,string file,Release release,InstallLog log)
     {
         var start=new ProcessStartInfo(file) {UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(file)!};
         if (p.Id=="surfshark") start.Verb="runas";
         if (p==Feeds.Hub) start.Arguments="/UPDATE=1 /SILENT /NORESTART";
+        log.Step("Launch installer");
+        var clock=Stopwatch.StartNew();
         using var process=Process.Start(start) ?? throw new UserError("Setup could not start.");
         if (p==Feeds.Hub) return "Restarting RexApps";
+        log.Step("Waiting for installer");
         await process.WaitForExitAsync();
-        if (process.ExitCode is 3010 or 1641) return "Restart Windows to finish installation.";
-        if (process.ExitCode!=0) throw new UserError($"Setup stopped with code {process.ExitCode}. Check the installer and retry.");
-        var after=await Task.Run(()=>Detection.Find(p,""));
-        if (after==null || (!p.SelfManaged && (after.Version=="" || Entry.Compare(after.Version,release.Version,p.Id)<0))
-            || (p.Id is "rexmessages" or "rexdesk" && after.Edition is "Public" or "Unknown"))
-            throw new UserError("Setup ended, but the new version could not be confirmed. Refresh to check again.");
-        return p.Name+" installed";
+        log.ExitCode(process.ExitCode,clock.Elapsed);
+        return await CheckResult(p,release,process.ExitCode,log,()=>Detection.Find(p,""));
+    }
+
+    internal static async Task<string> CheckResult(Product p,Release release,int code,InstallLog log,Func<Installed?> detect)
+    {
+        if (code is 3010 or 1641) return "Restart Windows to finish installation.";
+        if (code!=0)
+        {
+            log.Step("Installer returned an error");
+            try { log.Detected("After exit",await Task.Run(detect)); }
+            catch(Exception) {log.Note("Could not check installation after exit");}
+            log.FreeSpace();
+            throw new UserError($"Setup stopped with code {code}. If the installer showed its own message, include it when sharing the report.");
+        }
+        log.Step("Confirm installed version");
+        for (var attempt=1;attempt<=3;attempt++)
+        {
+            if(attempt>1) await Task.Delay(1000);
+            var after=await Task.Run(detect);
+            log.Detected("Check "+attempt,after);
+            if (after!=null && (p.SelfManaged || after.Version!="" && Entry.Compare(after.Version,release.Version,p.Id)>=0)
+                && !(p.Id is "rexmessages" or "rexdesk" && after.Edition is "Public" or "Unknown"))
+                return p.Name+" installed";
+        }
+        throw new UserError("Setup ended, but RexApps couldn’t confirm the new version. Check the Start menu and refresh before trying again.");
     }
 }

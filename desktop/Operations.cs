@@ -156,26 +156,34 @@ internal sealed partial class Shell
         });
         string? result=null;
         bool restart=false;
+        var log=reports.Begin(p,here,target);
         try
         {
+            log.Step("Pre-install checks");
+            log.Note(dep==null?"No separate prerequisite configured":
+                $"{dep.Package.Name}  |  Ready {e.RequirementReady}  |  Include setup {include}");
             Directory.CreateDirectory(stage);
             if (p!=Feeds.Hub && !saveOnly) Installer.CheckClosed(p,here);
             if (include)
             {
-                await Prepare(e,dep!,stage,state,cancel,ct.Token);
+                await Prepare(e,dep!,stage,state,cancel,ct.Token,log);
                 state.Text="Downloading "+p.Name;
             }
+            log.Step("Check requirements and access");
             if (dep is {Optional:false} && !await Task.Run(dep.Installed))
                 throw new UserError(dep.Package.Name+" is missing. Open Requirements to install it.");
             string key=keys.Get(p);
             if (p.Key!="" && key=="") throw new UserError("Add a key before downloading.");
-            await Task.Run(()=>Feeds.Download(p,target,key,package,progress,ct.Token));
+            log.Step("Download "+p.Name);
+            await Task.Run(()=>Feeds.Download(p,target,key,package,progress,ct.Token,log));
             if (destination!=null)
             {
                 ct.Token.ThrowIfCancellationRequested();
                 cancel.IsEnabled=false;
+                log.Step("Save verified update");
                 state.Text="Saving RexApps";
                 await Task.Run(()=>File.Move(package,destination));
+                log.Finish("Download saved");
                 Record("Saved RexApps "+target.Version);
                 Prompt.Notice(this,"Download verified",p==Feeds.Standalone?
                     "Close RexApps and open the new EXE.\n\n"+destination:
@@ -183,12 +191,15 @@ internal sealed partial class Shell
                 return;
             }
             state.Text=p.Archive?"Unpacking "+p.Name:"Checking "+p.Name;
+            log.Step(p.Archive?"Extract and validate archive":"Check installer");
             var source=p.Archive ? await Task.Run(()=>Installer.Extract(package,Path.Combine(stage,"files"),p,ct.Token)) : "";
             if (p.Id=="rexyts") Installer.ValidateYts(Path.Combine(stage,"files"),source,target.Version);
             await Task.Run(()=>Installer.VerifyPublisher(p,package));
             if (p!=Feeds.Hub)
             {
+                log.Step("Recheck existing installation");
                 var fresh=await Task.Run(()=>Detection.Find(p,prefs.Dolphin));
+                log.Detected("Before setup",fresh);
                 if (fresh!=here) throw new UserError("Your installation changed during the download. Refresh and try again.");
                 Installer.CheckClosed(p,here);
             }
@@ -198,6 +209,7 @@ internal sealed partial class Shell
             bar.Width=track.ActualWidth;
             if (p.Archive)
             {
+                log.Step("Apply archive");
                 if (here!=null && here.Path=="") throw new UserError("Cannot confirm the program folder.");
                 await Task.Run(()=>Installer.Apply(source,folder,target.Version,p.Id=="rexyts"));
                 try { Installer.Shortcut(p,Path.Combine(folder,p.Exe)); }
@@ -206,18 +218,19 @@ internal sealed partial class Shell
             }
             else
             {
-                result=await Installer.RunSetup(p,package,target);
+                result=await Installer.RunSetup(p,package,target,log);
                 restart=p==Feeds.Hub;
             }
+            log.Finish(restart?"Update started":result.StartsWith("Restart Windows")?"Restart required":"Installed");
             Record(result);
         }
-        catch(OperationCanceledException){Record(p.Name+" download stopped");result="Download stopped. "+p.Name+" was not installed or updated.";}
-        catch(Exception ex)
+        catch(OperationCanceledException)
         {
-            var reason=Feeds.Explain(ex);
-            Record(p.Name+"  ·  "+reason);
-            Prompt.Notice(this,p.Name+" installation stopped",reason);
+            log.Finish(ct.IsCancellationRequested?"Stopped or timed out":"Download interrupted");
+            Record(p.Name+" download stopped");
+            result="Download stopped. "+p.Name+" was not installed or updated.";
         }
+        catch(Exception ex) { ShowFailure(log,ex); }
         finally
         {
             if (!restart) await Task.Run(()=>Installer.Clean(stage));

@@ -1,4 +1,5 @@
 # Run after Build.ps1 -TestInstall. No catalog installers or credentials are used.
+param([switch]$SkipLaunch)
 $ErrorActionPreference = 'Stop'
 $setup = Join-Path $PSScriptRoot '..\out\QA-Setup.exe'
 $legacy = Join-Path $PSScriptRoot '..\out\Legacy-QA-Setup.exe'
@@ -11,7 +12,7 @@ $links = @((Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'RexApp
 foreach ($path in (@($qa,$qaData,$registry) + $links)) {
     if (Test-Path -LiteralPath $path) { throw "Existing QA destination $path" }
 }
-if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'RexApps\Keys')) { throw 'Run launch checks in a test profile without saved keys.' }
+if (!$SkipLaunch -and (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'RexApps\Keys'))) { throw 'Run launch checks in a test profile without saved keys.' }
 function Invoke-TestSetup([string]$File) {
     $log = Join-Path $PSScriptRoot '..\out\Lifecycle.log'
     $process = Start-Process -FilePath $File -WindowStyle Hidden -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /LOG="' + $log + '"') -Wait -PassThru
@@ -47,7 +48,7 @@ function Test-NativeWindow([string]$Target,[string]$Expected) {
     }
 }
 $standalone = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\out\app\RexApps.exe')).Path
-Test-NativeWindow $standalone $standalone
+if (!$SkipLaunch) { Test-NativeWindow $standalone $standalone }
 $sentinel = Join-Path $qa 'qa-unrelated.txt'
 $dummyKey = Join-Path $qa 'friends.key'
 $dolphin = Join-Path $qa 'Dolphin.exe.path'
@@ -70,12 +71,15 @@ try {
     $extras = @(Get-ChildItem -LiteralPath $qa | Where-Object { $_.Name -notmatch '^(RexApps\.exe|friends\.key|Dolphin\.exe\.path|unins000\.(dat|exe|msg))$' })
     if ($extras.Count -ne 0) { throw 'Unexpected installed files' }
     Write-Output "PASS registration, payload and both shortcut targets"
-    Test-NativeWindow $links[0] $exe
+    if (!$SkipLaunch) { Test-NativeWindow $links[0] $exe }
     if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-FileHash -LiteralPath $standalone).Hash) { throw 'Installed EXE differs from standalone download' }
     $downloads = New-Item -ItemType Directory -Path (Join-Path $qaData 'Downloads\fixture') -Force
     Set-Content -LiteralPath (Join-Path $downloads.FullName 'partial.tmp') -Value 'test'
+    Set-Content -LiteralPath (Join-Path $qaData 'install-reports.json') -Value '[]'
+    Set-Content -LiteralPath (Join-Path $qaData 'install-reports.json.new') -Value '[]'
     Set-Content -LiteralPath $sentinel -Value 'keep'
     Invoke-TestSetup $setup
+    if (!(Test-Path -LiteralPath (Join-Path $qaData 'install-reports.json'))) {throw 'Reinstall deleted diagnostic history'}
     Remove-TestInstall
     foreach ($path in (@($registry,$exe,$qaData) + $links)) {
         if (Test-Path -LiteralPath $path) { throw "Uninstall left $path" }
@@ -87,7 +91,7 @@ try {
     Invoke-TestSetup $setup
     Remove-TestInstall
     if (Test-Path -LiteralPath $qa) { throw 'Empty install directory left behind' }
-    Write-Output 'PASS reinstall, cache and shortcut cleanup, unrelated file preservation and empty folder removal'
+    Write-Output 'PASS reinstall, report, cache and shortcut cleanup, unrelated file preservation and empty folder removal'
 } finally {
     if (Test-Path -LiteralPath $registry) { Remove-TestInstall }
 }

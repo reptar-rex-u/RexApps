@@ -133,6 +133,7 @@ internal sealed partial class Shell
     void ActivityView()
     {
         sub.Text="Recent activity on this PC";
+        ReportRows();
         var messages=entries.Where(x=>x.Error!="").Select(x=>x.App.Name+"    "+x.Error).Concat(prefs.History).ToArray();
         Line("Support summary","Version, recent actions and check errors. No key values or download addresses.",Btn("Copy",()=>{
             try
